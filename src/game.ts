@@ -27,7 +27,7 @@ export interface Game {
   closed: boolean
   buzzed: Team | null
   picks: number[] // خيارات خاطئة، أو إجابات مكشوفة في الخمسة الأكثر شيوعاً
-  seen: number[] // خيارات «اختر الصح» التي كشفها المقدّم
+  seen: number[] // ما كشفه المقدّم من خيارات «اختر الصح» أو عناصر «رتّبها» المخلوطة
   results: boolean[] // الدقيقة الذهبية
   guesses: Record<Team, string> // من الأقرب أو رتّبها، والفارغ لم يُرسل بعد
   shown: boolean // عُرضت تقديرات الفرق على الشاشة
@@ -66,7 +66,8 @@ export const SHUFFLE = [3, 0, 4, 2, 1]
 /** ترتيب الفريق المُرسل. الجوال يرسل مواقع العناصر المخلوطة فلا يصله الترتيب الصحيح. */
 export const orderOf = (g: Game, team: Team): number[] | null =>
   g.guesses[team] ? [...g.guesses[team]].map((d) => SHUFFLE[Number(d)]) : null
-export const anySent = (g: Game) => g.guesses.ahli !== '' || g.guesses.nassr !== ''
+/** يبدأ الترتيب على الجوال بعد كشف كل العناصر على الشاشة. */
+export const allSeen = (g: Game) => g.seen.length === SHUFFLE.length
 
 /** أرقام فقط، مع قبول الأرقام العربية. */
 export const toDigits = (s: string) =>
@@ -177,9 +178,9 @@ export function pick(g: Game, i: number): Game {
   return { ...award(g, g.active, BOARD_POINTS[i]), picks, closed, running: g.running && !closed, active: other(g.active) }
 }
 
-/** تحديد خيارات «اختر الصح» الظاهرة على شاشة العرض. */
+/** تحديد خيارات «اختر الصح» أو عناصر «رتّبها» الظاهرة على شاشة العرض. */
 export const showOptions = (g: Game, seen: number[]): Game =>
-  isLive(g) && kindOf(g) === 'choice' && !g.revealed ? { ...g, seen } : g
+  isLive(g) && ['choice', 'order'].includes(kindOf(g)) && !g.revealed ? { ...g, seen } : g
 
 /** إرسال الفريق نهائي، والمقدّم وحده يعدّله أو يمسحه. */
 export function guess(g: Game, team: Team, value: string, player = false): Game {
@@ -210,7 +211,7 @@ export const toggleTimer = (g: Game): Game =>
 
 /* ---------- أوامر المقدّم ---------- */
 export type Command =
-  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'optionsAll' | 'optionsHide' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
+  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'optionNext' | 'optionsAll' | 'optionsHide' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
   | { type: 'round' | 'open' | 'pick' | 'option' | 'match'; i: number }
   | { type: 'judge'; ok: boolean }
   | { type: 'award' | 'adjust'; team: Team; points: number }
@@ -236,7 +237,7 @@ export function apply(g: Game, c: Command): Game {
     case 'guessQr': return { ...g, guessQr: !g.guessQr, buzzQr: false, running: false }
     case 'guess': return guess(g, c.team, c.value, c.player)
     case 'showGuesses':
-      if (kindOf(g) === 'order') return canGuess(g) ? { ...reveal(g), shown: true } : g
+      if (kindOf(g) === 'order') return canGuess(g) ? reveal(g) : g
       return canGuess(g) && nearest(g).length ? { ...g, shown: true, running: false } : g
     case 'hide': return { ...g, hidden: !g.hidden, running: false }
     case 'crown': return g.screen === 'menu' ? g : { ...g, screen: 'victory', running: false, intro: false }
@@ -246,7 +247,8 @@ export function apply(g: Game, c: Command): Game {
     case 'open': return open(g, c.i)
     case 'pick': return pick(g, c.i)
     case 'option': return questionOf(g)?.options?.[c.i] === undefined || g.seen.includes(c.i) ? g : showOptions(g, [...g.seen, c.i])
-    case 'optionsAll': return showOptions(g, questionOf(g)?.options?.map((_, i) => i) ?? [])
+    case 'optionNext': return kindOf(g) === 'order' && !allSeen(g) ? showOptions(g, [...g.seen, g.seen.length]) : g
+    case 'optionsAll': return showOptions(g, (questionOf(g)?.options ?? questionOf(g)?.items)?.map((_, i) => i) ?? [])
     case 'optionsHide': return showOptions(g, [])
     case 'judge': return judge(g, c.ok)
     case 'award': return g.screen === 'game' ? award(g, c.team, c.points) : g

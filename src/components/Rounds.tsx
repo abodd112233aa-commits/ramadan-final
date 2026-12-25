@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { Bell, Check, Mic, X } from 'lucide-react'
 import type { Actions, Game } from '../App'
-import { SHUFFLE, STEAL, anySent, canBuzz, canGuess, nearest, orderOf, valueOf } from '../game'
+import { SHUFFLE, STEAL, canBuzz, canGuess, nearest, orderOf, valueOf } from '../game'
 import { BOARD_POINTS, ROUNDS, TEAMS, type Question, type Team } from '../data'
 
 interface StageProps { g: Game; act: Actions; question?: Question; questions: Question[]; category: string }
@@ -285,35 +285,11 @@ function Closest({ g, act, q }: RoundProps) {
 /* ---------- 4: رتّبها ---------- */
 function Order({ g, act, q }: RoundProps) {
   const items = q.items!
-  const [slots, setSlots] = useState<(number | null)[]>(() => items.map(() => null))
-  const [checking, setChecking] = useState(false)
-  const timer = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const shown = g.revealed ? items.map((_, i) => i) : slots
-  const full = slots.every((s) => s !== null)
-  const locked = g.revealed || checking
-
-  const place = (item: number) => {
-    const free = slots.indexOf(null)
-    if (free >= 0) setSlots(slots.with(free, item))
-  }
-  const check = () => {
-    if (slots.every((s, i) => s === i)) return act.run({ type: 'judge', ok: true })
-    // الخطأ: تبقى العناصر الصحيحة في مكانها، وتعود البقية وينتقل الدور
-    setChecking(true)
-    timer.current = window.setTimeout(() => {
-      setSlots((s) => s.map((v, i) => (v === i ? v : null)))
-      setChecking(false)
-      act.run({ type: 'judge', ok: false })
-    }, 1600)
-  }
-
   const row = 'flex min-h-0 flex-1 items-center gap-5 rounded-2xl border-2 px-5 text-start font-display text-3xl font-bold transition duration-300'
   const panel = 'glass flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 rounded-3xl border-2 border-gold/50 p-4'
 
   // ثلاثة أعمدة: ترتيب الأهلي يميناً، والصحيح وسطاً، وترتيب النصر يساراً
-  if (g.revealed && (g.shown || anySent(g))) {
+  if (g.revealed) {
     const column = (order: number[] | null, team?: Team) => (
       <div className={panel} style={team && { borderColor: TEAMS[team].color }}>
         <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light" style={team && { color: TEAMS[team].color }}>
@@ -338,7 +314,7 @@ function Order({ g, act, q }: RoundProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-[104rem] flex-1 gap-8">
+    <div className="mx-auto flex min-h-0 w-full max-w-[56rem] flex-1">
       <div className={panel}>
         <div className="relative flex shrink-0 items-center justify-center">
           <span className="absolute right-0 flex gap-4 text-xl font-bold">
@@ -351,43 +327,12 @@ function Order({ g, act, q }: RoundProps) {
             <button onClick={() => act.run({ type: 'guessQr' })} className="absolute left-0 rounded-full border-2 border-gold/50 px-5 text-xl font-bold hover:bg-gold/20">باركود الفرق</button>
           )}
         </div>
-        {SHUFFLE.map((item) => {
-          const used = shown.includes(item)
+        {SHUFFLE.map((item, i) => {
+          const seen = g.seen.includes(i)
           return (
-            <button
-              key={item}
-              disabled={used || locked}
-              onClick={() => place(item)}
-              className={`${row} ${used ? 'border-dashed border-white/15 text-white/25' : 'border-white/25 bg-white/10 hover:border-gold-light hover:bg-gold/20'}`}
-            >
-              {items[item]}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className={panel}>
-        <div className="relative flex shrink-0 items-center justify-center">
-          <h4 className="text-2xl font-bold text-gold-light">الترتيب الصحيح</h4>
-          {full && !locked && (
-            <button onClick={check} className="gold-fill anim-rise absolute left-0 rounded-full px-7 py-0.5 text-xl font-bold hover:brightness-110">
-              تحقّق
-            </button>
-          )}
-        </div>
-        {shown.map((item, i) => {
-          const good = locked && item === i
-          const bad = checking && item !== i
-          return (
-            <button
-              key={i}
-              disabled={locked || item === null}
-              onClick={() => setSlots(slots.with(i, null))}
-              className={`${row} ${good ? 'border-ahli bg-ahli/30' : bad ? 'anim-shake border-danger bg-danger/25' : item === null ? 'border-dashed border-gold/40' : 'border-gold bg-gold/15'}`}
-            >
-              <span className="gold-fill grid size-11 shrink-0 place-items-center rounded-full text-2xl font-extrabold">{i + 1}</span>
-              {item !== null && <span className="anim-rise">{items[item]}</span>}
-            </button>
+            <div key={`${i}-${seen}`} className={`${row} justify-center ${seen ? 'anim-rise border-gold bg-gold/15' : 'border-dashed border-gold/30'}`}>
+              {seen ? items[item] : <i className="h-2 w-1/2 rounded-full bg-gold/20" />}
+            </div>
           )
         })}
       </div>

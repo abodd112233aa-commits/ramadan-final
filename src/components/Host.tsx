@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Bell, Check, Eye, EyeOff, GripVertical, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
-import { STEAL, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
+import { SHUFFLE, STEAL, allSeen, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
 import { localHostKey, post, useFeed, type PlayerState, type HostState, type Status } from '../remote'
 
 const URL_KEY = new URLSearchParams(location.search).get('key')
@@ -210,6 +210,16 @@ export default function Host() {
 
       {/* رتّبها: ترتيب الفريقين من الجوال */}
       {playing && kind === 'order' && (
+        <Panel title="العناصر المخلوطة" side={<span className="text-sm font-bold">ظهر {g.seen.length} من {SHUFFLE.length}</span>}>
+          <div className="grid grid-cols-3 gap-2">
+            <button disabled={!live || g.revealed || allSeen(g)} onClick={run({ type: 'optionNext' })} className={gold}><Eye /> كشف التالي</button>
+            <button disabled={!live || g.revealed || allSeen(g)} onClick={run({ type: 'optionsAll' })} className={gold}>كشف الكل</button>
+            <button disabled={!live || g.revealed || !g.seen.length} onClick={run({ type: 'optionsHide' })} className={plain}><RotateCcw /> إعادة ضبط</button>
+          </div>
+          <p className="text-sm">يفتح الترتيب على جوالات الفريقين بعد كشف كل العناصر.</p>
+        </Panel>
+      )}
+      {playing && kind === 'order' && (
         <Panel title="ترتيب الفرق">
           <div className="grid grid-cols-2 gap-2">
             {PAIR.map((t) => (
@@ -409,7 +419,7 @@ function OrderScreen({ data, status, setStatus }: { data: PlayerState; status: S
             <OrderForm key={id} items={items} color={team.color} onSend={send} />
           </>
         ) : (
-          <p className="font-display text-2xl font-bold">انتظر سؤال «رتّبها»</p>
+          <p className="font-display text-2xl font-bold">{kind === 'order' ? 'انتظر كشف العناصر على الشاشة' : 'انتظر سؤال «رتّبها»'}</p>
         )}
         {status === 'retry' && <p className="text-danger">تعذّر الاتصال، تجري إعادة المحاولة...</p>}
       </div>

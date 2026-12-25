@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Team } from './data'
-import { SHUFFLE, canBuzz, canGuess, kindOf, questionOf, type Command, type Game } from './game'
+import { SHUFFLE, allSeen, canBuzz, canGuess, kindOf, questionOf, type Command, type Game } from './game'
 import { joinRoom, openRoom, savedRoom, sendRoom } from './room'
 import { supabase } from './supabaseClient'
 
@@ -119,7 +119,7 @@ export function useRemote(g: Game, canUndo: boolean, run: (c: Command) => void) 
     if (!info) return
     const pair = (page: Page) => ({ ahli: urlFor(info, 'ahli', page)!, nassr: urlFor(info, 'nassr', page)! })
     const host: HostState = { g, canUndo, links: urlFor(info, 'host') ? { buzz: pair('buzz'), closest: pair('closest'), order: pair('order') } : null }
-    const open = canGuess(g)
+    const open = canGuess(g) && (kindOf(g) !== 'order' || allSeen(g))
     // قيم التقديرات لا تُرسل إلى جوالات الفرق، بل حالة الإرسال فقط
     const guess = {
       open, kind: kindOf(g), items: open ? SHUFFLE.flatMap((i) => questionOf(g)!.items?.[i] ?? []) : [], id: `${g.match}-${g.round}-${g.q}`, question: open && g.card === 'question' ? questionOf(g)!.text : '',
