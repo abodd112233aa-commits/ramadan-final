@@ -91,8 +91,17 @@ export default function Host() {
           <div className="rounded-xl bg-ink/8 p-3">
             <p className="text-sm font-bold">الإجابة الصحيحة • {g.revealed ? 'مكشوفة للجمهور' : 'مخفية عن الجمهور'}</p>
             {answerLines(q).map((a) => <p key={a} className="font-display text-xl font-extrabold">{a}</p>)}
+            {q.options && (
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {q.options.map((o, i) => (
+                  <button key={o} disabled={g.revealed || g.seen.includes(i)} onClick={run({ type: 'option', i })} className={`${btn} border-ink bg-ink text-alabaster`}>كشف {'أبجد'[i]}</button>
+                ))}
+                <button disabled={g.revealed || g.seen.length === q.options.length} onClick={run({ type: 'optionsAll' })} className={`${btn} gold-fill col-span-2 border-transparent`}><Eye /> كشف الكل</button>
+                <button disabled={g.revealed || !g.seen.length} onClick={run({ type: 'optionsHide' })} className={`${btn} col-span-2 border-ink/40`}><EyeOff /> إخفاء الخيارات</button>
+              </div>
+            )}
             {q.options?.map((o, i) => (
-              <button key={o} disabled={!canJudge(g) || g.revealed || g.picks.includes(i)} onClick={run({ type: 'pick', i })}
+              <button key={o} disabled={!canJudge(g) || g.revealed || !g.seen.includes(i) || g.picks.includes(i)} onClick={run({ type: 'pick', i })}
                 className={`${btn} mt-2 w-full justify-start px-4 text-start ${i === q.correct ? 'border-ahli bg-ahli/25' : 'border-ink/25'}`}>
                 {'أبجد'[i]}. {o} {i === q.correct && <Check />}{g.picks.includes(i) && <X />}
               </button>

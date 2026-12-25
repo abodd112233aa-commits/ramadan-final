@@ -27,13 +27,14 @@ export interface Game {
   closed: boolean
   buzzed: Team | null
   picks: number[] // خيارات خاطئة، أو إجابات مكشوفة في الخمسة الأكثر شيوعاً
+  seen: number[] // خيارات «اختر الصح» التي كشفها المقدّم
   results: boolean[] // الدقيقة الذهبية
   guesses: Record<Team, string> // من الأقرب، والفارغ لم يُرسل بعد
   shown: boolean // عُرضت تقديرات الفرق على الشاشة
   fx: { id: number; team: Team; kind: 'ok' | 'bad' }
 }
 
-const FRESH = { card: 'listen' as Game['card'], opening: false, revealed: false, running: false, tries: 0, closed: false, buzzed: null, picks: [], results: [], guesses: { ahli: '', nassr: '' }, shown: false }
+const FRESH = { card: 'listen' as Game['card'], opening: false, revealed: false, running: false, tries: 0, closed: false, buzzed: null, picks: [], seen: [], results: [], guesses: { ahli: '', nassr: '' }, shown: false }
 
 export const INITIAL: Game = {
   screen: 'menu', match: 0, round: 0, q: -1, done: [], scores: { ahli: 0, nassr: 0 },
@@ -160,6 +161,7 @@ export function judge(g: Game, ok: boolean): Game {
 
 /** اختيار خيار في «اختر الصح» أو كشف إجابة في «الخمسة الأكثر شيوعاً». */
 export function pick(g: Game, i: number): Game {
+  if (kindOf(g) === 'choice' && !g.seen.includes(i)) return g
   if (!canJudge(g) || g.revealed || g.picks.includes(i)) return g
   const picks = [...g.picks, i]
   if (kindOf(g) === 'choice') return i === questionOf(g)!.correct ? judge(g, true) : judge({ ...g, picks }, false)
@@ -167,6 +169,10 @@ export function pick(g: Game, i: number): Game {
   const closed = picks.length === BOARD_POINTS.length
   return { ...award(g, g.active, BOARD_POINTS[i]), picks, closed, running: g.running && !closed, active: other(g.active) }
 }
+
+/** تحديد خيارات «اختر الصح» الظاهرة على شاشة العرض. */
+export const showOptions = (g: Game, seen: number[]): Game =>
+  isLive(g) && kindOf(g) === 'choice' && !g.revealed ? { ...g, seen } : g
 
 /** إرسال الفريق نهائي، والمقدّم وحده يعدّله أو يمسحه. */
 export function guess(g: Game, team: Team, value: string, player = false): Game {
@@ -194,8 +200,8 @@ export const toggleTimer = (g: Game): Game =>
 
 /* ---------- أوامر المقدّم ---------- */
 export type Command =
-  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
-  | { type: 'round' | 'open' | 'pick' | 'match'; i: number }
+  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'optionsAll' | 'optionsHide' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
+  | { type: 'round' | 'open' | 'pick' | 'option' | 'match'; i: number }
   | { type: 'judge'; ok: boolean }
   | { type: 'award' | 'adjust'; team: Team; points: number }
   | { type: 'buzz'; team: Team }
@@ -227,6 +233,9 @@ export function apply(g: Game, c: Command): Game {
     case 'round': return g.screen === 'menu' || !ROUNDS[c.i] ? g : loadRound(g, c.i)
     case 'open': return open(g, c.i)
     case 'pick': return pick(g, c.i)
+    case 'option': return questionOf(g)?.options?.[c.i] === undefined || g.seen.includes(c.i) ? g : showOptions(g, [...g.seen, c.i])
+    case 'optionsAll': return showOptions(g, questionOf(g)?.options?.map((_, i) => i) ?? [])
+    case 'optionsHide': return showOptions(g, [])
     case 'judge': return judge(g, c.ok)
     case 'award': return g.screen === 'game' ? award(g, c.team, c.points) : g
     case 'adjust': return g.screen === 'menu' ? g : adjust(g, c.team, c.points)

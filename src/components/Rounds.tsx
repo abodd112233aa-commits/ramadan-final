@@ -179,7 +179,8 @@ function Choice({ g, act, q }: RoundProps) {
   return (
     <div className="mx-auto grid w-full max-w-[104rem] shrink-0 grid-cols-2 gap-5">
       {q.options!.map((text, i) => {
-        const isWrong = g.picks.includes(i)
+        const shown = g.revealed || g.seen.includes(i)
+        const isWrong = shown && g.picks.includes(i)
         const isRight = g.revealed && i === q.correct
         const look = isRight
           ? 'border-ahli bg-ahli/35 shadow-[0_0_2.5rem_rgb(16_185_129/0.6)]'
@@ -187,16 +188,18 @@ function Choice({ g, act, q }: RoundProps) {
             ? 'anim-shake border-danger bg-danger/25'
             : g.revealed
               ? 'border-white/15 opacity-50'
-              : 'border-gold/60 hover:scale-[1.02] hover:border-gold-light hover:bg-gold/15'
+              : shown
+                ? 'border-gold/60 hover:scale-[1.02] hover:border-gold-light hover:bg-gold/15'
+                : 'border-gold/25'
         return (
           <button
-            key={i}
-            disabled={g.revealed || isWrong || g.card === 'listen'}
+            key={`${i}-${shown}`} // إعادة التركيب عند الكشف تشغّل حركة الدخول
+            disabled={g.revealed || isWrong || !shown}
             onClick={() => act.run({ type: 'pick', i })}
-            className={`glass flex items-center gap-6 rounded-3xl border-[0.2rem] px-6 py-4 text-start font-display text-4xl font-bold transition duration-300 ${look}`}
+            className={`glass flex items-center gap-6 rounded-3xl border-[0.2rem] px-6 py-4 text-start font-display text-4xl font-bold transition duration-300 ${shown ? 'anim-rise' : ''} ${look}`}
           >
             <span className="gold-fill grid size-16 shrink-0 place-items-center rounded-2xl text-3xl font-extrabold">{'أبجد'[i]}</span>
-            {g.card === 'listen' ? <i className="h-2 flex-1 rounded-full bg-gold/20" /> : <span className="min-w-0 flex-1">{text}</span>}
+            {shown ? <span className="min-w-0 flex-1">{text}</span> : <i className="h-2 flex-1 rounded-full bg-gold/20" />}
             {isRight && <Check className="size-10 text-ahli" strokeWidth={4} />}
             {isWrong && <X className="size-10 text-danger" strokeWidth={4} />}
           </button>
