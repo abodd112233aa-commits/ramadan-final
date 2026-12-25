@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Check, Eye, EyeOff, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Bell, Check, Eye, EyeOff, GripVertical, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
 import { STEAL, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
 import { localHostKey, post, useFeed, type PlayerState, type HostState, type Status } from '../remote'
@@ -417,25 +417,60 @@ function OrderScreen({ data, status, setStatus }: { data: PlayerState; status: S
   )
 }
 
+/** قائمة واحدة تُرتَّب بالسحب أو بالسهمين. القيمة المُرسلة هي مواقع العناصر كما وصلت. */
 function OrderForm({ items, color, onSend }: { items: string[]; color: string; onSend: (value: string) => void }) {
-  const [slots, setSlots] = useState<(number | null)[]>(() => items.map(() => null))
-  const free = slots.indexOf(null)
+  const [order, setOrder] = useState(() => items.map((_, i) => i))
+  const [drag, setDrag] = useState<{ id: number; from: number; y: number; dy: number; step: number } | null>(null)
+  const last = items.length - 1
+  const to = drag ? Math.min(last, Math.max(0, drag.from + Math.round(drag.dy / drag.step))) : 0
+  const move = (from: number, target: number) => {
+    const next = [...order]
+    next.splice(target, 0, ...next.splice(from, 1))
+    setOrder(next)
+  }
+  // القائمة لا يُعاد ترتيبها إلا عند الإفلات، وأثناء السحب تتحرك الصفوف بصرياً فقط
+  const offset = (i: number) => {
+    if (!drag) return 0
+    if (i === drag.from) return Math.min((last - i) * drag.step, Math.max(-i * drag.step, drag.dy))
+    return i > drag.from && i <= to ? -drag.step : i < drag.from && i >= to ? drag.step : 0
+  }
+  const arrow = 'grid size-11 shrink-0 place-items-center rounded-lg border-2 border-white/25 bg-white/10 active:scale-90 disabled:opacity-25'
   return (
-    <div className="flex w-full flex-col gap-2">
-      <p className="text-sm">اضغط العناصر بالترتيب، واضغط الخانة لإرجاع عنصرها.</p>
-      {slots.map((item, i) => (
-        <button key={i} disabled={item === null} onClick={() => setSlots(slots.with(i, null))} style={{ borderColor: color }}
-          className={`${btn} w-full justify-start px-3 text-start disabled:opacity-60 ${item === null ? 'border-dashed' : 'bg-white/15'}`}>
-          <span className="gold-fill grid size-8 shrink-0 place-items-center rounded-full">{i + 1}</span>
-          {item !== null && items[item]}
-        </button>
-      ))}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        {items.map((text, i) => (
-          <button key={text} disabled={slots.includes(i)} onClick={() => setSlots(slots.with(free, i))} className={gold}>{text}</button>
-        ))}
-      </div>
-      <button disabled={free >= 0} onClick={() => onSend(slots.join(''))} className={`${btn} gold-fill min-h-14 border-transparent text-2xl`}>إرسال</button>
+    <div className="flex w-full flex-col gap-3">
+      <p className="text-sm">اسحب العناصر لترتيبها، أو استخدم السهمين.</p>
+      <ol className="flex flex-col gap-2">
+        {order.map((item, i) => {
+          const held = drag?.from === i
+          return (
+            <li
+              key={item}
+              onPointerDown={(e) => {
+                if (drag || e.button !== 0 || (e.target as Element).closest('button')) return
+                const [a, b] = e.currentTarget.parentElement!.children as unknown as HTMLElement[]
+                e.currentTarget.setPointerCapture(e.pointerId)
+                navigator.vibrate?.(15)
+                setDrag({ id: e.pointerId, from: i, y: e.clientY, dy: 0, step: b.offsetTop - a.offsetTop })
+              }}
+              onPointerMove={(e) => drag?.id === e.pointerId && setDrag({ ...drag, dy: e.clientY - drag.y })}
+              onPointerUp={(e) => {
+                if (drag?.id !== e.pointerId) return
+                move(drag.from, to)
+                setDrag(null)
+              }}
+              onPointerCancel={(e) => drag?.id === e.pointerId && setDrag(null)}
+              style={{ borderColor: color, transform: `translateY(${offset(i)}px)` }}
+              className={`flex h-16 cursor-grab touch-none items-center gap-2 rounded-xl border-2 px-2 text-start font-display text-base leading-tight font-bold ${held ? 'relative z-10 bg-royal shadow-2xl' : `bg-white/10 ${drag ? 'transition-transform duration-150' : ''}`}`}
+            >
+              <GripVertical className="size-5 shrink-0 opacity-60" />
+              <span className="gold-fill grid size-8 shrink-0 place-items-center rounded-full">{i + 1}</span>
+              <span className="min-w-0 flex-1">{items[item]}</span>
+              <button aria-label={`رفع ${items[item]}`} disabled={!!drag || i === 0} onClick={() => move(i, i - 1)} className={arrow}><ArrowUp /></button>
+              <button aria-label={`إنزال ${items[item]}`} disabled={!!drag || i === last} onClick={() => move(i, i + 1)} className={arrow}><ArrowDown /></button>
+            </li>
+          )
+        })}
+      </ol>
+      <button disabled={!!drag} onClick={() => onSend(order.join(''))} className={`${btn} gold-fill min-h-14 border-transparent text-2xl`}>إرسال</button>
       <p className="text-sm">لا يمكن تعديل الترتيب بعد الإرسال.</p>
     </div>
   )
