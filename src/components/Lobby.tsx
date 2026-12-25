@@ -55,12 +55,12 @@ export function TeamCodes({ info, page, onClose }: { info: Info | null; page: 'b
       <h2 className="gold-text relative font-display text-7xl leading-tight font-extrabold">امسح باركود فريقك</h2>
       <div className="relative flex gap-32">
         {(['ahli', 'nassr'] as const).map((t) => {
-          const url = urlFor(info, t, page)
+          const url = urlFor(info, t, page) ?? `${window.location.origin}/${page}?${info ? `key=${info.keys[t]}` : `team=${t}`}`
           return (
             <div key={t} className="flex flex-col items-center gap-6">
               <span className="font-display text-5xl font-extrabold" style={{ color: TEAMS[t].color }}>{page === 'buzz' ? 'جرس' : 'تقدير'} {TEAMS[t].name}</span>
               <div className="question-card rounded-[2rem] p-10">
-                {url ? <QRCodeSVG value={url} level="M" marginSize={2} fgColor="#1E112A" bgColor="#FFFFFF" className="size-88" /> : <p className="text-3xl">الشبكة غير متاحة</p>}
+                <QRCodeSVG value={url} level="M" marginSize={2} fgColor="#1E112A" bgColor="#FFFFFF" className="size-88" />
               </div>
             </div>
           )
