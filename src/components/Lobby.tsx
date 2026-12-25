@@ -37,9 +37,7 @@ export default function Lobby({ match, info, onIp, onStart, onBack }: Props) {
           )}
         </>
       ) : (
-        <p className="glass max-w-4xl rounded-3xl border-2 border-gold/50 px-12 py-10 text-3xl leading-relaxed">
-          التحكم من الجوال غير متاح الآن. افتح شاشة العرض عبر localhost على الجهاز المشغّل، وتأكد من اتصاله بالشبكة.
-        </p>
+        null
       )}
 
       <button onClick={onStart} className="gold-fill rounded-full px-14 py-4 font-display text-4xl font-bold transition hover:scale-105 active:scale-95">
