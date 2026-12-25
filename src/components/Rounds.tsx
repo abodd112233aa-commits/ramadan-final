@@ -293,15 +293,16 @@ function Order({ g, act, q }: RoundProps) {
     const column = (order: number[] | null, team?: Team) => (
       <div className={panel} style={team && { borderColor: TEAMS[team].color }}>
         <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light" style={team && { color: TEAMS[team].color }}>
-          {team ? `ترتيب ${TEAMS[team].name}${order ? ` • ${order.filter((v, i) => v === i).length} من ${items.length}` : ''}${orderWinners(g).includes(team) ? ` • +${q.points}` : ''}` : 'الترتيب الصحيح'}
+          {team ? `ترتيب ${TEAMS[team].name}${order ? ` • ${order.filter((v, i) => v === i).length} من ${items.length}` : ' • لم يُرسل'}${orderWinners(g).includes(team) ? ` • +${q.points}` : ''}` : 'الترتيب الصحيح'}
         </h4>
-        {order ? order.map((item, i) => (
-          <div key={i} className={`${row} anim-rise !gap-4 !px-4 !text-2xl ${!team ? 'border-gold bg-gold/15' : item === i ? 'border-ahli bg-ahli/30' : 'border-danger bg-danger/25'}`} style={{ animationDelay: `${i * 0.12}s` }}>
+        {/* من لم يُرسل تظهر عناصره كما كانت مخلوطة، باهتة وبلا تصحيح */}
+        {(order ?? SHUFFLE).map((item, i) => (
+          <div key={i} className={`${row} anim-rise !gap-4 !px-4 !text-2xl ${!team ? 'border-gold bg-gold/15' : !order ? 'border-dashed border-white/25 text-white/60' : item === i ? 'border-ahli bg-ahli/30' : 'border-danger bg-danger/25'}`} style={{ animationDelay: `${i * 0.12}s` }}>
             <span className="gold-fill grid size-10 shrink-0 place-items-center rounded-full text-xl font-extrabold">{i + 1}</span>
             <span className="min-w-0 flex-1 leading-tight">{items[item]}</span>
-            {team && (item === i ? <Check className="size-8 shrink-0 text-ahli" strokeWidth={4} /> : <X className="size-8 shrink-0 text-danger" strokeWidth={4} />)}
+            {team && order && (item === i ? <Check className="size-8 shrink-0 text-ahli" strokeWidth={4} /> : <X className="size-8 shrink-0 text-danger" strokeWidth={4} />)}
           </div>
-        )) : <p className="grid flex-1 place-items-center text-3xl opacity-70">لم يُرسل</p>}
+        ))}
       </div>
     )
     return (
