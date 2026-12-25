@@ -29,7 +29,7 @@ export interface Game {
   picks: number[] // خيارات خاطئة، أو إجابات مكشوفة في الخمسة الأكثر شيوعاً
   seen: number[] // خيارات «اختر الصح» التي كشفها المقدّم
   results: boolean[] // الدقيقة الذهبية
-  guesses: Record<Team, string> // من الأقرب، والفارغ لم يُرسل بعد
+  guesses: Record<Team, string> // من الأقرب أو رتّبها، والفارغ لم يُرسل بعد
   shown: boolean // عُرضت تقديرات الفرق على الشاشة
   fx: { id: number; team: Team; kind: 'ok' | 'bad' }
 }
@@ -59,7 +59,14 @@ export const canJudge = (g: Game) =>
   isLive(g) && !g.closed && (kindOf(g) === 'rush' ? g.running && !g.revealed : kindOf(g) !== 'top5' || !g.revealed)
 
 export const canGuess = (g: Game) =>
-  isLive(g) && kindOf(g) === 'closest' && !g.shown && !g.revealed && !g.closed
+  isLive(g) && ['closest', 'order'].includes(kindOf(g)) && !g.shown && !g.revealed && !g.closed
+
+/** ترتيب عرض عناصر «رتّبها» مخلوطةً على الشاشة والجوال. */
+export const SHUFFLE = [3, 0, 4, 2, 1]
+/** ترتيب الفريق المُرسل. الجوال يرسل مواقع العناصر المخلوطة فلا يصله الترتيب الصحيح. */
+export const orderOf = (g: Game, team: Team): number[] | null =>
+  g.guesses[team] ? [...g.guesses[team]].map((d) => SHUFFLE[Number(d)]) : null
+export const anySent = (g: Game) => g.guesses.ahli !== '' || g.guesses.nassr !== ''
 
 /** أرقام فقط، مع قبول الأرقام العربية. */
 export const toDigits = (s: string) =>
@@ -177,7 +184,10 @@ export const showOptions = (g: Game, seen: number[]): Game =>
 /** إرسال الفريق نهائي، والمقدّم وحده يعدّله أو يمسحه. */
 export function guess(g: Game, team: Team, value: string, player = false): Game {
   if (!canGuess(g) || (player && g.guesses[team] !== '')) return g
-  return { ...g, guesses: { ...g.guesses, [team]: toDigits(String(value)) } }
+  const digits = toDigits(String(value))
+  // ترتيب «رتّبها» يُقبل كاملاً وبلا تكرار فقط
+  if (kindOf(g) === 'order' && digits && [...digits].sort().join('') !== SHUFFLE.map((_, i) => i).join('')) return g
+  return { ...g, guesses: { ...g.guesses, [team]: digits } }
 }
 
 export const buzz = (g: Game, team: Team): Game =>
@@ -225,7 +235,9 @@ export function apply(g: Game, c: Command): Game {
     case 'buzzQr': return { ...g, buzzQr: !g.buzzQr, guessQr: false, running: false }
     case 'guessQr': return { ...g, guessQr: !g.guessQr, buzzQr: false, running: false }
     case 'guess': return guess(g, c.team, c.value, c.player)
-    case 'showGuesses': return canGuess(g) && nearest(g).length ? { ...g, shown: true, running: false } : g
+    case 'showGuesses':
+      if (kindOf(g) === 'order') return canGuess(g) && anySent(g) ? reveal(g) : g
+      return canGuess(g) && nearest(g).length ? { ...g, shown: true, running: false } : g
     case 'hide': return { ...g, hidden: !g.hidden, running: false }
     case 'crown': return g.screen === 'menu' ? g : { ...g, screen: 'victory', running: false, intro: false }
     case 'home': return { ...INITIAL, fx: { ...g.fx, kind: 'bad' } }

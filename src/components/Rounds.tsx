@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Bell, Check, Mic, X } from 'lucide-react'
 import type { Actions, Game } from '../App'
-import { STEAL, canBuzz, nearest, valueOf } from '../game'
+import { SHUFFLE, STEAL, anySent, canBuzz, canGuess, nearest, orderOf, valueOf } from '../game'
 import { BOARD_POINTS, ROUNDS, TEAMS, type Question, type Team } from '../data'
 
 interface StageProps { g: Game; act: Actions; question?: Question; questions: Question[]; category: string }
@@ -283,8 +283,6 @@ function Closest({ g, act, q }: RoundProps) {
 }
 
 /* ---------- 4: رتّبها ---------- */
-const SHUFFLE = [3, 0, 4, 2, 1]
-
 function Order({ g, act, q }: RoundProps) {
   const items = q.items!
   const [slots, setSlots] = useState<(number | null)[]>(() => items.map(() => null))
@@ -314,10 +312,45 @@ function Order({ g, act, q }: RoundProps) {
   const row = 'flex min-h-0 flex-1 items-center gap-5 rounded-2xl border-2 px-5 text-start font-display text-3xl font-bold transition duration-300'
   const panel = 'glass flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 rounded-3xl border-2 border-gold/50 p-4'
 
+  // ثلاثة أعمدة: ترتيب الأهلي يميناً، والصحيح وسطاً، وترتيب النصر يساراً
+  if (g.revealed && anySent(g)) {
+    const column = (order: number[] | null, team?: Team) => (
+      <div className={panel} style={team && { borderColor: TEAMS[team].color }}>
+        <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light" style={team && { color: TEAMS[team].color }}>
+          {team ? `ترتيب ${TEAMS[team].name}${order ? ` • ${order.filter((v, i) => v === i).length} من ${items.length}` : ''}` : 'الترتيب الصحيح'}
+        </h4>
+        {order ? order.map((item, i) => (
+          <div key={i} className={`${row} anim-rise !gap-4 !px-4 !text-2xl ${!team ? 'border-gold bg-gold/15' : item === i ? 'border-ahli bg-ahli/30' : 'border-danger bg-danger/25'}`} style={{ animationDelay: `${i * 0.12}s` }}>
+            <span className="gold-fill grid size-10 shrink-0 place-items-center rounded-full text-xl font-extrabold">{i + 1}</span>
+            <span className="min-w-0 flex-1 leading-tight">{items[item]}</span>
+            {team && (item === i ? <Check className="size-8 shrink-0 text-ahli" strokeWidth={4} /> : <X className="size-8 shrink-0 text-danger" strokeWidth={4} />)}
+          </div>
+        )) : <p className="grid flex-1 place-items-center text-3xl opacity-70">لم يُرسل</p>}
+      </div>
+    )
+    return (
+      <div className="mx-auto flex min-h-0 w-full max-w-[104rem] flex-1 gap-5">
+        {column(orderOf(g, 'ahli'), 'ahli')}
+        {column(items.map((_, i) => i))}
+        {column(orderOf(g, 'nassr'), 'nassr')}
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-[104rem] flex-1 gap-8">
       <div className={panel}>
-        <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light">العناصر المخلوطة</h4>
+        <div className="relative flex shrink-0 items-center justify-center">
+          <span className="absolute right-0 flex gap-4 text-xl font-bold">
+            {(['ahli', 'nassr'] as const).map((t) => g.guesses[t] && (
+              <span key={t} className="anim-rise flex items-center gap-1" style={{ color: TEAMS[t].color }}><Check className="size-6" strokeWidth={4} /> {TEAMS[t].name}</span>
+            ))}
+          </span>
+          <h4 className="text-2xl font-bold text-gold-light">العناصر المخلوطة</h4>
+          {canGuess(g) && (
+            <button onClick={() => act.run({ type: 'guessQr' })} className="absolute left-0 rounded-full border-2 border-gold/50 px-5 text-xl font-bold hover:bg-gold/20">باركود الفرق</button>
+          )}
+        </div>
         {SHUFFLE.map((item) => {
           const used = shown.includes(item)
           return (

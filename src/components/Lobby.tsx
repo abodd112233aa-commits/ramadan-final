@@ -1,6 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { MATCHES, TEAMS } from '../data'
-import { urlFor, type Info } from '../remote'
+import { urlFor, type Info, type Page } from '../remote'
 
 interface Props { match: number; info: Info | null; onIp: (ip: string) => void; onStart: () => void; onBack: () => void }
 
@@ -49,7 +49,7 @@ export default function Lobby({ match, info, onIp, onStart, onBack }: Props) {
 }
 
 /** باركود الفريقين فوق شاشة العرض: للجرس أو لإدخال التقدير. */
-export function TeamCodes({ info, page, onClose }: { info: Info | null; page: 'buzz' | 'closest'; onClose: () => void }) {
+export function TeamCodes({ info, page, onClose }: { info: Info | null; page: Page; onClose: () => void }) {
   return (
     <div className="stage absolute inset-0 z-50 flex flex-col items-center justify-center gap-12 text-center">
       <h2 className="gold-text relative font-display text-7xl leading-tight font-extrabold">امسح باركود فريقك</h2>
@@ -58,7 +58,7 @@ export function TeamCodes({ info, page, onClose }: { info: Info | null; page: 'b
           const url = urlFor(info, t, page) ?? `${window.location.origin}/${page}?${info ? `key=${info.keys[t]}` : `team=${t}`}`
           return (
             <div key={t} className="flex flex-col items-center gap-6">
-              <span className="font-display text-5xl font-extrabold" style={{ color: TEAMS[t].color }}>{page === 'buzz' ? 'جرس' : 'تقدير'} {TEAMS[t].name}</span>
+              <span className="font-display text-5xl font-extrabold" style={{ color: TEAMS[t].color }}>{{ buzz: 'جرس', closest: 'تقدير', order: 'ترتيب' }[page]} {TEAMS[t].name}</span>
               <div className="question-card rounded-[2rem] p-10">
                 <QRCodeSVG value={url} level="M" marginSize={2} fgColor="#1E112A" bgColor="#FFFFFF" className="size-88" />
               </div>

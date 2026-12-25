@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MATCHES, TEAMS } from './data'
-import { INITIAL, UNTRACKED, apply, questionOf, questionsOf, valueOf, type Command, type Game } from './game'
+import { INITIAL, UNTRACKED, apply, kindOf, questionOf, questionsOf, valueOf, type Command, type Game } from './game'
 import { useRemote } from './remote'
 import Menu from './components/Menu'
 import Lobby, { TeamCodes } from './components/Lobby'
@@ -123,7 +123,7 @@ export default function App() {
       )}
 
       {g.buzzQr && <TeamCodes info={info} page="buzz" onClose={() => run({ type: 'buzzQr' })} />}
-      {g.guessQr && <TeamCodes info={info} page="closest" onClose={() => run({ type: 'guessQr' })} />}
+      {g.guessQr && <TeamCodes info={info} page={kindOf(g) === 'order' ? 'order' : 'closest'} onClose={() => run({ type: 'guessQr' })} />}
       {g.hidden && (
         <div className="stage absolute inset-0 z-60 grid place-items-center">
           <h1 className="anim-float relative flex gap-8 font-display text-[10rem] leading-[1.2] font-extrabold">

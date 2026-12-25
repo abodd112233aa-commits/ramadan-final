@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Check, Eye, EyeOff, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
-import { STEAL, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
+import { STEAL, anySent, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
 import { localHostKey, post, useFeed, type PlayerState, type HostState } from '../remote'
 
 const URL_KEY = new URLSearchParams(location.search).get('key')
@@ -208,6 +208,22 @@ export default function Host() {
         </Panel>
       )}
 
+      {/* رتّبها: ترتيب الفريقين من الجوال */}
+      {playing && kind === 'order' && (
+        <Panel title="ترتيب الفرق">
+          <div className="grid grid-cols-2 gap-2">
+            {PAIR.map((t) => (
+              <button key={t} disabled={!canGuess(g) || !g.guesses[t]} onClick={run({ type: 'guess', team: t, value: '' })} className={btn} style={{ borderColor: TEAMS[t].color }}>
+                {g.guesses[t] ? <><RotateCcw /> {TEAMS[t].name} أرسل - مسح</> : `${TEAMS[t].name}: لم يُرسل`}
+              </button>
+            ))}
+            {links && PAIR.map((t) => <a key={t} href={links.order[t]} target="_blank" rel="noreferrer" className={`${plain} text-sm`}>رابط ترتيب {TEAMS[t].name}</a>)}
+          </div>
+          <button disabled={!canGuess(g) || !anySent(g)} onClick={run({ type: 'showGuesses' })} className={`${btn} gold-fill min-h-14 border-transparent text-lg`}><Eye /> عرض إجابات الفرق والترتيب الصحيح</button>
+          <button onClick={run({ type: 'guessQr' })} className={g.guessQr ? red : gold}><QrCode /> {g.guessQr ? 'إيقاف باركود الترتيب' : 'تشغيل باركود الترتيب على الشاشة'}</button>
+        </Panel>
+      )}
+
       {/* جرس اللاعبين */}
       {kind !== 'closest' && <Panel title="جرس اللاعبين" side={
         <span className="text-sm font-bold" style={{ color: g.buzzed ? TEAMS[g.buzzed].color : undefined }}>
@@ -334,12 +350,13 @@ export function ClosestPage() {
   if (!data) return <Notice>جارٍ الاتصال بشاشة العرض...</Notice>
 
   const team = TEAMS[data.team]
-  const { open, id, question, sent } = data.guess
+  const { id, question, sent, kind } = data.guess
+  const open = data.guess.open && kind === 'closest'
   return (
     <main dir="rtl" className="stage relative flex h-dvh flex-col items-center justify-center gap-6 overflow-hidden p-6 text-center">
       <h1 className="relative font-display text-3xl font-extrabold" style={{ color: team.color }}>تقدير {team.name}</h1>
-      {question && <p className="question-card relative w-full max-w-md rounded-2xl p-6 font-display text-xl leading-snug font-bold">{question}</p>}
-      {sent[data.team] ? (
+      {open && question && <p className="question-card relative w-full max-w-md rounded-2xl p-6 font-display text-xl leading-snug font-bold">{question}</p>}
+      {kind === 'closest' && sent[data.team] ? (
         <p className="relative flex items-center gap-3 font-display text-3xl font-bold"><Check className="size-9 text-ahli" strokeWidth={4} /> تم إرسال تقديركم</p>
       ) : open ? (
         <form
@@ -361,5 +378,59 @@ export function ClosestPage() {
       )}
       {status === 'retry' && <p className="relative text-danger">تعذّر الاتصال، تجري إعادة المحاولة...</p>}
     </main>
+  )
+}
+
+/** ترتيب عناصر جولة «رتّبها» على جوال الفريق: /order */
+export function OrderPage() {
+  const { data, status, setStatus } = useFeed<PlayerState>(URL_KEY ?? '')
+  if (status === 'denied') return <Notice>انتهت صلاحية الرابط. امسح باركود «رتّبها» من جديد.</Notice>
+  if (!data) return <Notice>جارٍ الاتصال بشاشة العرض...</Notice>
+
+  const team = TEAMS[data.team]
+  const { id, question, items, sent, kind, open } = data.guess
+  const send = (value: string) =>
+    post('guess', URL_KEY ?? '', { value }).then((r) => r.status === 403 && setStatus('denied')).catch(() => setStatus('retry'))
+  return (
+    <main dir="rtl" className="stage relative h-dvh overflow-y-auto">
+      <div className="relative mx-auto flex min-h-full max-w-md flex-col items-center justify-center gap-4 p-4 text-center">
+        <h1 className="font-display text-3xl font-extrabold" style={{ color: team.color }}>ترتيب {team.name}</h1>
+        {kind === 'order' && sent[data.team] ? (
+          <p className="flex items-center gap-3 font-display text-3xl font-bold"><Check className="size-9 text-ahli" strokeWidth={4} /> تم إرسال ترتيبكم</p>
+        ) : kind === 'order' && open ? (
+          <>
+            {question && <p className="question-card w-full rounded-2xl p-4 font-display text-lg leading-snug font-bold">{question}</p>}
+            <OrderForm key={id} items={items} color={team.color} onSend={send} />
+          </>
+        ) : (
+          <p className="font-display text-2xl font-bold">انتظر سؤال «رتّبها»</p>
+        )}
+        {status === 'retry' && <p className="text-danger">تعذّر الاتصال، تجري إعادة المحاولة...</p>}
+      </div>
+    </main>
+  )
+}
+
+function OrderForm({ items, color, onSend }: { items: string[]; color: string; onSend: (value: string) => void }) {
+  const [slots, setSlots] = useState<(number | null)[]>(() => items.map(() => null))
+  const free = slots.indexOf(null)
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <p className="text-sm">اضغط العناصر بالترتيب، واضغط الخانة لإرجاع عنصرها.</p>
+      {slots.map((item, i) => (
+        <button key={i} disabled={item === null} onClick={() => setSlots(slots.with(i, null))} style={{ borderColor: color }}
+          className={`${btn} w-full justify-start px-3 text-start disabled:opacity-60 ${item === null ? 'border-dashed' : 'bg-white/15'}`}>
+          <span className="gold-fill grid size-8 shrink-0 place-items-center rounded-full">{i + 1}</span>
+          {item !== null && items[item]}
+        </button>
+      ))}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {items.map((text, i) => (
+          <button key={text} disabled={slots.includes(i)} onClick={() => setSlots(slots.with(free, i))} className={gold}>{text}</button>
+        ))}
+      </div>
+      <button disabled={free >= 0} onClick={() => onSend(slots.join(''))} className={`${btn} gold-fill min-h-14 border-transparent text-2xl`}>إرسال</button>
+      <p className="text-sm">لا يمكن تعديل الترتيب بعد الإرسال.</p>
+    </div>
   )
 }

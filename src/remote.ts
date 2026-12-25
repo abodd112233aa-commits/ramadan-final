@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Team } from './data'
-import { canBuzz, canGuess, questionOf, type Command, type Game } from './game'
+import { SHUFFLE, canBuzz, canGuess, kindOf, questionOf, type Command, type Game } from './game'
 import { joinRoom, openRoom, savedRoom, sendRoom } from './room'
 import { supabase } from './supabaseClient'
 
 type Role = 'host' | Team
+export type Page = 'buzz' | 'closest' | 'order'
 export interface Info { keys: Record<Role, string>; ips: string[]; port: number; room?: string }
 
 /** ما يصل إلى لوحة المقدّم. */
-export interface HostState { g: Game; canUndo: boolean; links: Record<'buzz' | 'closest', Record<Team, string>> | null }
+export interface HostState { g: Game; canUndo: boolean; links: Record<Page, Record<Team, string>> | null }
 /** ما يصل إلى جوال اللاعب، من دون أسئلة أو إجابات. */
 export interface PlayerState {
   team: Team
   open: boolean
   first: Team | null
-  guess: { open: boolean; id: string; question: string; sent: Record<Team, boolean> }
+  guess: { open: boolean; kind: string; id: string; question: string; items: string[]; sent: Record<Team, boolean> }
 }
 
 const ROLES: Role[] = ['host', 'ahli', 'nassr']
@@ -39,7 +40,7 @@ const postLocal = (path: string, key: string, body: unknown) =>
   fetch(`/api/${path}?key=${encodeURIComponent(key)}`, { method: 'POST', body: JSON.stringify(body) })
 
 /** عنوان الشبكة المحلية إن كان الخادم على هذا الجهاز، وإلا عنوان الموقع المنشور مع الغرفة. */
-export const urlFor = (info: Info | null, role: Role, page: 'buzz' | 'closest' = 'buzz') => {
+export const urlFor = (info: Info | null, role: Role, page: Page = 'buzz') => {
   const base = info?.ips.length ? `http://${info.ips[0]}:${info.port}/` : info?.room ? new URL('.', location.href.split(/[?#]/)[0]).href : null
   // الصفحة في الاستعلام لا في المسار، فتعمل على أي استضافة ثابتة
   return info && base ? `${base}?page=${role === 'host' ? 'host' : page}${info.room ? `&room=${info.room}` : ''}&key=${info.keys[role]}` : null
@@ -116,12 +117,12 @@ export function useRemote(g: Game, canUndo: boolean, run: (c: Command) => void) 
 
   useEffect(() => {
     if (!info) return
-    const pair = (page: 'buzz' | 'closest') => ({ ahli: urlFor(info, 'ahli', page)!, nassr: urlFor(info, 'nassr', page)! })
-    const host: HostState = { g, canUndo, links: urlFor(info, 'host') ? { buzz: pair('buzz'), closest: pair('closest') } : null }
+    const pair = (page: Page) => ({ ahli: urlFor(info, 'ahli', page)!, nassr: urlFor(info, 'nassr', page)! })
+    const host: HostState = { g, canUndo, links: urlFor(info, 'host') ? { buzz: pair('buzz'), closest: pair('closest'), order: pair('order') } : null }
     const open = canGuess(g)
     // قيم التقديرات لا تُرسل إلى جوالات الفرق، بل حالة الإرسال فقط
     const guess = {
-      open, id: `${g.match}-${g.round}-${g.q}`, question: open && g.card === 'question' ? questionOf(g)!.text : '',
+      open, kind: kindOf(g), items: open ? SHUFFLE.flatMap((i) => questionOf(g)!.items?.[i] ?? []) : [], id: `${g.match}-${g.round}-${g.q}`, question: open && g.card === 'question' ? questionOf(g)!.text : '',
       sent: { ahli: g.guesses.ahli !== '', nassr: g.guesses.nassr !== '' },
     }
     const player = { open: canBuzz(g), first: g.buzzed, guess }
