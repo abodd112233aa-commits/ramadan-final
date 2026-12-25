@@ -55,8 +55,9 @@ const revealedCard = (g: Game): Game['card'] => (answersOnBoard(g) ? 'question' 
 export const canPrev = (g: Game) => isLive(g) && (kindOf(g) === 'vault' || g.q > 0)
 export const canBuzz = (g: Game) =>
   isLive(g) && kindOf(g) === 'buzzer' && !g.buzzed && !g.revealed && !g.closed && !g.hidden && !g.buzzQr
+/** في «رتّبها» تُحتسب النقاط آلياً متى أرسل فريق من الجوال، والحكم اليدوي لمن يجيب شفهياً. */
 export const canJudge = (g: Game) =>
-  isLive(g) && !g.closed && (kindOf(g) === 'rush' ? g.running && !g.revealed : kindOf(g) !== 'top5' || !g.revealed)
+  isLive(g) && !g.closed && !(kindOf(g) === 'order' && anySent(g)) && (kindOf(g) === 'rush' ? g.running && !g.revealed : kindOf(g) !== 'top5' || !g.revealed)
 
 export const canGuess = (g: Game) =>
   isLive(g) && ['closest', 'order'].includes(kindOf(g)) && !g.shown && !g.revealed && !g.closed
@@ -66,6 +67,10 @@ export const SHUFFLE = [3, 0, 4, 2, 1]
 /** ترتيب الفريق المُرسل. الجوال يرسل مواقع العناصر المخلوطة فلا يصله الترتيب الصحيح. */
 export const orderOf = (g: Game, team: Team): number[] | null =>
   g.guesses[team] ? [...g.guesses[team]].map((d) => SHUFFLE[Number(d)]) : null
+/** الفرق التي رتّبت كل العناصر صحيحة، وقد يكسب الفريقان معاً. */
+export const orderWinners = (g: Game) =>
+  (['ahli', 'nassr'] as const).filter((t) => orderOf(g, t)?.every((v, i) => v === i))
+const anySent = (g: Game) => g.guesses.ahli !== '' || g.guesses.nassr !== ''
 /** يبدأ الترتيب على الجوال بعد كشف كل العناصر على الشاشة. */
 export const allSeen = (g: Game) => g.seen.length === SHUFFLE.length
 
@@ -196,10 +201,11 @@ export const buzz = (g: Game, team: Team): Game =>
 
 export function reveal(g: Game): Game {
   if (!isLive(g)) return g
-  // في «من الأقرب» تُحتسب النقاط للأقرب مع كشف الإجابة
-  const winners = g.closed || g.revealed ? [] : nearest(g)
+  // تُحتسب النقاط مع كشف الإجابة: للأقرب في «من الأقرب»، ولكل فريق أصاب في «رتّبها»
+  const order = kindOf(g) === 'order'
+  const winners = g.closed || g.revealed ? [] : order ? orderWinners(g) : nearest(g)
   const s = winners.reduce((x, t) => award(x, t, questionOf(g)!.points), g)
-  return { ...s, card: revealedCard(g), revealed: true, running: false, closed: g.closed || winners.length > 0 }
+  return { ...s, card: revealedCard(g), revealed: true, running: false, closed: g.closed || winners.length > 0 || (order && anySent(g)) }
 }
 
 /** عرض نص السؤال، أو العودة إلى ما كان قبله (اللافتة أو الإجابة). */

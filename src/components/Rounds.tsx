@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { Bell, Check, Mic, X } from 'lucide-react'
 import type { Actions, Game } from '../App'
-import { SHUFFLE, STEAL, canBuzz, canGuess, nearest, orderOf, valueOf } from '../game'
+import { SHUFFLE, STEAL, canBuzz, canGuess, nearest, orderOf, orderWinners, valueOf } from '../game'
 import { BOARD_POINTS, ROUNDS, TEAMS, type Question, type Team } from '../data'
 
 interface StageProps { g: Game; act: Actions; question?: Question; questions: Question[]; category: string }
@@ -293,7 +293,7 @@ function Order({ g, act, q }: RoundProps) {
     const column = (order: number[] | null, team?: Team) => (
       <div className={panel} style={team && { borderColor: TEAMS[team].color }}>
         <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light" style={team && { color: TEAMS[team].color }}>
-          {team ? `ترتيب ${TEAMS[team].name}${order ? ` • ${order.filter((v, i) => v === i).length} من ${items.length}` : ''}` : 'الترتيب الصحيح'}
+          {team ? `ترتيب ${TEAMS[team].name}${order ? ` • ${order.filter((v, i) => v === i).length} من ${items.length}` : ''}${orderWinners(g).includes(team) ? ` • +${q.points}` : ''}` : 'الترتيب الصحيح'}
         </h4>
         {order ? order.map((item, i) => (
           <div key={i} className={`${row} anim-rise !gap-4 !px-4 !text-2xl ${!team ? 'border-gold bg-gold/15' : item === i ? 'border-ahli bg-ahli/30' : 'border-danger bg-danger/25'}`} style={{ animationDelay: `${i * 0.12}s` }}>

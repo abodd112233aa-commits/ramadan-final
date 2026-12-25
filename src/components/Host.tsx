@@ -221,6 +221,7 @@ export default function Host() {
       )}
       {playing && kind === 'order' && (
         <Panel title="ترتيب الفرق">
+          <p className="text-sm">عند عرض الإجابات تُضاف {q?.points} نقطة تلقائياً لكل فريق رتّبها كاملة.</p>
           <div className="grid grid-cols-2 gap-2">
             {PAIR.map((t) => (
               <button key={t} disabled={!canGuess(g) || !g.guesses[t]} onClick={run({ type: 'guess', team: t, value: '' })} className={btn} style={{ borderColor: TEAMS[t].color }}>
