@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Check, Eye, EyeOff, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
 import { STEAL, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
-import { post, useFeed, type PlayerState, type HostState } from '../remote'
+import { localHostKey, post, useFeed, type PlayerState, type HostState } from '../remote'
 
 const URL_KEY = new URLSearchParams(location.search).get('key')
 const PAIR: Team[] = ['ahli', 'nassr']
@@ -48,7 +48,7 @@ export default function Host() {
 
   // على الجهاز المشغّل نفسه لا حاجة إلى مسح الباركود
   useEffect(() => {
-    if (!URL_KEY) fetch('/api/info').then((r) => r.json()).then((i) => setKey(i.keys.host)).catch(() => setStatus('denied'))
+    if (!URL_KEY) localHostKey().then(setKey).catch(() => setStatus('denied'))
   }, [])
 
   if (status === 'denied') return <Notice>انتهت صلاحية الرابط. امسح الباركود من شاشة العرض من جديد.</Notice>

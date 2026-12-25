@@ -25,7 +25,7 @@ export default function Lobby({ match, info, onIp, onStart, onBack }: Props) {
           <div className="question-card anim-rise rounded-[2rem] p-10">
             <QRCodeSVG value={url} level="M" marginSize={2} fgColor="#1E112A" bgColor="#FFFFFF" className="size-88" />
           </div>
-          <p className="text-2xl">امسح الباركود بجوال متصل بنفس شبكة الواي فاي</p>
+          <p className="text-2xl">{info.ips.length ? 'امسح الباركود بجوال متصل بنفس شبكة الواي فاي' : 'امسح الباركود بأي جوال متصل بالإنترنت'}</p>
           <p dir="ltr" className="glass rounded-full border-2 border-gold/50 px-8 py-2 font-display text-2xl font-bold text-gold-light select-text">{url}</p>
           {info.ips.length > 1 && (
             <div className="flex items-center gap-3 text-xl">
