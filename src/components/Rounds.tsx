@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { Bell, Check, Mic, X } from 'lucide-react'
 import type { Actions, Game } from '../App'
-import { SHUFFLE, STEAL, canBuzz, canGuess, nearest, orderOf, orderWinners, valueOf } from '../game'
+import { SHUFFLE, STEAL, canBuzz, canGuess, nearest, orderOf, orderWinners, rushStarted, valueOf } from '../game'
 import { BOARD_POINTS, ROUNDS, TEAMS, type Question, type Team } from '../data'
 
 interface StageProps { g: Game; act: Actions; question?: Question; questions: Question[]; category: string }
@@ -436,19 +436,21 @@ function TopFive({ g, act, q }: RoundProps) {
 function Rush({ g, act, q }: RoundProps) {
   const chain = q.chain!
   const results = g.results
-  const at = results.length
+  const at = g.step
   const value = valueOf(g)
   const streak = value / q.points - 1
-  const started = g.running || g.time < ROUNDS[g.round].seconds
-  const over = g.revealed || g.closed || g.time === 0
+  const started = rushStarted(g)
+  const over = g.closed || g.time === 0
+  const judged = results[at] != null
   const answer = (ok: boolean) => act.run({ type: 'judge', ok })
+  const arrow = 'rounded-full border-2 border-gold/50 px-8 py-2 text-2xl font-bold transition hover:bg-gold/20 disabled:opacity-30'
 
   const dots = (
     <div className="flex shrink-0 items-center justify-center gap-3">
       {chain.map((_, i) => (
         <i
           key={i}
-          className={`h-4 rounded-full transition-all duration-300 ${i < at ? (results[i] ? 'w-20 bg-ahli shadow-[0_0_1rem_#10B981]' : 'w-20 bg-danger') : i === at && !over ? 'w-28 bg-gold-light' : 'w-20 bg-white/20'}`}
+          className={`h-4 rounded-full transition-all duration-300 ${i === at ? 'w-28 outline-3 outline-offset-4 outline-gold-light' : 'w-20'} ${results[i] ? 'bg-ahli shadow-[0_0_1rem_#10B981]' : results[i] === false ? 'bg-danger' : i === at ? 'bg-gold-light' : 'bg-white/20'}`}
         />
       ))}
     </div>
@@ -464,10 +466,11 @@ function Rush({ g, act, q }: RoundProps) {
           {chain.map(([text, ans], i) => (
             <li
               key={i}
-              className={`glass flex min-h-0 flex-col justify-center rounded-2xl border-2 px-8 ${i >= at ? 'border-white/20' : results[i] ? 'border-ahli' : 'border-danger'}`}
+              className={`glass flex min-h-0 flex-col justify-center rounded-2xl border-2 px-8 ${results[i] ? 'border-ahli' : results[i] === false ? 'border-danger' : 'border-white/20'} ${i === at ? 'outline-3 outline-offset-2 outline-gold-light' : ''}`}
             >
-              <span className="text-2xl text-alabaster/85">{text}</span>
-              <span className="font-display text-4xl font-extrabold text-gold-light">{ans}</span>
+              {/* لا يظهر سؤال لم يُطرح، ولا إجابة لم يكشفها المقدّم */}
+              <span className="text-2xl text-alabaster/85">{results[i] != null || g.seen.includes(i) || i === at ? text : `السؤال ${i + 1}`}</span>
+              <span className="font-display text-4xl font-extrabold text-gold-light">{g.seen.includes(i) ? <span className="anim-rise block">{ans}</span> : '؟'}</span>
             </li>
           ))}
         </ul>
@@ -491,10 +494,20 @@ function Rush({ g, act, q }: RoundProps) {
 
   return (
     <section className="flex min-h-0 flex-col gap-5 pt-5">
-      <QuestionCard key={at} badge={`السلسلة ×${streak + 1} • ${value} نقطة`}><CardBody card={g.card} text={chain[at][0]} /></QuestionCard>
+      <QuestionCard key={at} badge={`السؤال ${at + 1} من ${chain.length} • السلسلة ×${streak + 1} • ${value} نقطة`}>
+        {g.seen.includes(at) ? (
+          <span className="anim-rise block">
+            <span className="block text-[0.7em]">{chain[at][0]}</span>
+            <span className="mt-3 block text-[0.5em] font-bold text-[#7a5b10]">الإجابة الصحيحة</span>
+            <span className="block text-[1.3em] leading-tight">{chain[at][1]}</span>
+          </span>
+        ) : <CardBody card={g.card} text={chain[at][0]} />}
+      </QuestionCard>
       {dots}
-      <div className={`flex h-20 shrink-0 items-center justify-center ${g.running ? '' : 'pointer-events-none opacity-40'}`}>
-        <Judge team={g.active} onOk={() => answer(true)} onBad={() => answer(false)} />
+      <div className="flex h-20 shrink-0 items-center justify-center gap-8">
+        <button disabled={at === 0} onClick={() => act.run({ type: 'stepPrev' })} className={arrow}>السابق</button>
+        <div className={judged ? 'pointer-events-none opacity-40' : ''}><Judge team={g.active} onOk={() => answer(true)} onBad={() => answer(false)} /></div>
+        <button disabled={at === chain.length - 1} onClick={() => act.run({ type: 'stepNext' })} className={arrow}>التالي</button>
       </div>
     </section>
   )

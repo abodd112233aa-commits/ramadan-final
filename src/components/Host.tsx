@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Bell, Check, Eye, EyeOff, GripVertical, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
-import { SHUFFLE, STEAL, allSeen, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
+import { SHUFFLE, STEAL, allSeen, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, rushStarted, toDigits, valueOf, type Command } from '../game'
 import { localHostKey, post, useFeed, type PlayerState, type HostState, type Status } from '../remote'
 
 const URL_KEY = new URLSearchParams(location.search).get('key')
@@ -58,6 +58,8 @@ export default function Host() {
   const q = questionOf(g)
   const kind = kindOf(g)
   const live = isLive(g)
+  const chain = kind === 'rush' ? q?.chain : undefined
+  const seenNow = chain ? g.seen.includes(g.step) : g.revealed // كُشفت إجابة السؤال الحالي
   const playing = g.screen === 'game'
   const rival = other(g.active)
   const run = (c: Command) => () => {
@@ -70,7 +72,7 @@ export default function Host() {
   }
 
   const title = playing ? ROUNDS[g.round].name : { menu: 'اختر مباراة', lobby: MATCHES[g.match].title, victory: 'التتويج' }[g.screen as 'menu']
-  const nextLabel = g.screen === 'lobby' ? 'ابدأ الجولة الأولى' : g.intro ? 'تخطي المقدمة' : g.opening ? 'اعرض السؤال الآن' : playing && !q ? 'افتح التالية' : 'التالي'
+  const nextLabel = g.screen === 'lobby' ? 'ابدأ الجولة الأولى' : g.intro ? 'تخطي المقدمة' : g.opening ? 'اعرض السؤال الآن' : playing && !q ? 'افتح التالية' : !chain ? 'التالي' : g.q < questionsOf(g).length - 1 ? 'دقيقة الفريق التالي' : 'إنهاء الجولة'
   const wrongLabel =
     kind === 'rush' ? 'خطأ - تنقطع السلسلة'
       : kind === 'top5' ? `ليست في القائمة - الدور لـ ${TEAMS[rival].name}`
@@ -86,10 +88,10 @@ export default function Host() {
           <span className="rounded-full px-4 py-1 font-display font-bold" style={{ background: TEAMS[g.active].color }}>الدور: {TEAMS[g.active].name}</span>
           <button disabled={!playing} onClick={run({ type: 'turn' })} className={`${btn} min-h-10 border-ink/40`}><ArrowLeftRight /> تبديل الدور</button>
         </div>
-        <p className="font-display text-xl leading-snug font-bold">{live && q ? q.text : idle}</p>
+        <p className="font-display text-xl leading-snug font-bold">{live && q ? (chain ? chain[g.step][0] : q.text) : idle}</p>
         {live && q && (
           <div className="rounded-xl bg-ink/8 p-3">
-            <p className="text-sm font-bold">الإجابة الصحيحة • {g.revealed ? 'مكشوفة للجمهور' : 'مخفية عن الجمهور'}</p>
+            <p className="text-sm font-bold">الإجابة الصحيحة • {seenNow ? 'مكشوفة للجمهور' : 'مخفية عن الجمهور'}</p>
             {answerLines(q).map((a) => <p key={a} className="font-display text-xl font-extrabold">{a}</p>)}
             {q.options && (
               <div className="mt-2 grid grid-cols-4 gap-2">
@@ -112,16 +114,24 @@ export default function Host() {
                 <span>{i + 1}. {b}</span><span className="tabular-nums">+{BOARD_POINTS[i]}</span>
               </button>
             ))}
-            {q.chain?.map(([text, a], i) => (
-              <p key={text} className={`mt-1.5 rounded-lg px-2 py-1 ${i === g.results.length && !g.closed ? 'bg-gold/50 text-lg font-bold' : 'text-sm opacity-70'}`}>
-                {text} <b className="font-extrabold">{a}</b> {g.results[i] === true && '✓'}{g.results[i] === false && '✗'}
-              </p>
-            ))}
+            {chain && (
+              <>
+                <p className="font-display text-xl font-extrabold">{chain[g.step][1]}</p>
+                <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  <button disabled={g.step === 0} onClick={run({ type: 'stepPrev' })} className={`${btn} border-ink/40`}><ArrowRight /> السابق</button>
+                  <span className="px-2 text-center font-display font-bold tabular-nums">
+                    {g.step + 1} من {chain.length}
+                    {g.results[g.step] != null && <b className="block text-sm">{g.results[g.step] ? '✓ صحيحة' : '✗ خاطئة'}</b>}
+                  </span>
+                  <button disabled={g.step === chain.length - 1} onClick={run({ type: 'stepNext' })} className={`${btn} border-ink bg-ink text-alabaster`}>التالي <ArrowLeft /></button>
+                </div>
+              </>
+            )}
           </div>
         )}
         {live && (
           <p className="text-sm font-bold">
-            على الشاشة الآن: {{ listen: 'لافتة «استمع للسؤال من المقدم»', question: 'نص السؤال', answer: 'الإجابة الصحيحة' }[g.card]}
+            على الشاشة الآن: {chain && seenNow ? 'إجابة السؤال الحالي' : { listen: 'لافتة «استمع للسؤال من المقدم»', question: 'نص السؤال', answer: 'الإجابة الصحيحة' }[g.card]}
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
@@ -129,7 +139,7 @@ export default function Host() {
             {g.card === 'question' && !g.revealed ? <EyeOff /> : <MessageSquareText />}
             {g.card === 'answer' ? 'الرجوع إلى السؤال' : g.card === 'listen' ? 'عرض السؤال على الشاشة' : g.revealed ? 'العودة إلى الإجابة' : 'إخفاء السؤال'}
           </button>
-          <button disabled={!live || (g.revealed && (g.card === 'answer' || answersOnBoard(g)))} onClick={run({ type: 'reveal' })} className={`${btn} gold-fill min-h-14 border-transparent`}><Eye /> كشف الإجابة</button>
+          <button disabled={!live || (chain ? seenNow || !rushStarted(g) : g.revealed && (g.card === 'answer' || answersOnBoard(g)))} onClick={run({ type: 'reveal' })} className={`${btn} gold-fill min-h-14 border-transparent`}><Eye /> كشف الإجابة</button>
         </div>
       </section>
 
@@ -301,7 +311,7 @@ export default function Host() {
               className={`${btn} min-h-11 gap-0.5 px-0 ${g.screen === 'victory' ? 'gold-fill border-transparent' : 'border-gold/40 bg-white/5'}`}>ج8</button>
           </nav>
           <div className="grid grid-cols-2 gap-2">
-            <button disabled={!canPrev(g)} onClick={run({ type: 'prev' })} className={plain}><ArrowRight /> السابق</button>
+            <button disabled={!canPrev(g)} onClick={run({ type: 'prev' })} className={plain}><ArrowRight /> {chain ? 'الدقيقة السابقة' : 'السابق'}</button>
             <button disabled={!playing && g.screen !== 'lobby'} onClick={run({ type: 'next' })} className={`${btn} gold-fill border-transparent`}>{nextLabel} <ArrowLeft /></button>
           </div>
         </header>

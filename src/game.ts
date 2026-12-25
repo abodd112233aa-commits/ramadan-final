@@ -27,14 +27,15 @@ export interface Game {
   closed: boolean
   buzzed: Team | null
   picks: number[] // خيارات خاطئة، أو إجابات مكشوفة في الخمسة الأكثر شيوعاً
-  seen: number[] // ما كشفه المقدّم من خيارات «اختر الصح» أو عناصر «رتّبها» المخلوطة
-  results: boolean[] // الدقيقة الذهبية
+  seen: number[] // ما كشفه المقدّم من خيارات «اختر الصح» أو عناصر «رتّبها» المخلوطة أو إجابات الدقيقة الذهبية
+  step: number // السؤال الحالي في الدقيقة الذهبية
+  results: (boolean | null)[] // حكم كل سؤال في الدقيقة الذهبية، وnull لم يُحكم عليه
   guesses: Record<Team, string> // من الأقرب أو رتّبها، والفارغ لم يُرسل بعد
   shown: boolean // عُرضت تقديرات الفرق على الشاشة
   fx: { id: number; team: Team; kind: 'ok' | 'bad' }
 }
 
-const FRESH = { card: 'listen' as Game['card'], opening: false, revealed: false, running: false, tries: 0, closed: false, buzzed: null, picks: [], seen: [], results: [], guesses: { ahli: '', nassr: '' }, shown: false }
+const FRESH = { card: 'listen' as Game['card'], opening: false, revealed: false, running: false, tries: 0, closed: false, buzzed: null, picks: [], seen: [], step: 0, results: [], guesses: { ahli: '', nassr: '' }, shown: false }
 
 export const INITIAL: Game = {
   screen: 'menu', match: 0, round: 0, q: -1, done: [], scores: { ahli: 0, nassr: 0 },
@@ -55,9 +56,11 @@ const revealedCard = (g: Game): Game['card'] => (answersOnBoard(g) ? 'question' 
 export const canPrev = (g: Game) => isLive(g) && (kindOf(g) === 'vault' || g.q > 0)
 export const canBuzz = (g: Game) =>
   isLive(g) && kindOf(g) === 'buzzer' && !g.buzzed && !g.revealed && !g.closed && !g.hidden && !g.buzzQr
+/** بدأت الدقيقة الذهبية، ولو كان المؤقت متوقفاً أو منتهياً. */
+export const rushStarted = (g: Game) => g.running || g.time < ROUNDS[g.round].seconds
 /** في «رتّبها» تُحتسب النقاط آلياً متى أرسل فريق من الجوال، والحكم اليدوي لمن يجيب شفهياً. */
 export const canJudge = (g: Game) =>
-  isLive(g) && !g.closed && !(kindOf(g) === 'order' && anySent(g)) && (kindOf(g) === 'rush' ? g.running && !g.revealed : kindOf(g) !== 'top5' || !g.revealed)
+  isLive(g) && !g.closed && !(kindOf(g) === 'order' && anySent(g)) && (kindOf(g) === 'rush' ? rushStarted(g) && g.results[g.step] == null : kindOf(g) !== 'top5' || !g.revealed)
 
 export const canGuess = (g: Game) =>
   isLive(g) && ['closest', 'order'].includes(kindOf(g)) && !g.shown && !g.revealed && !g.closed
@@ -91,7 +94,12 @@ export function nearest(g: Game): Team[] {
 /** قيمة الإجابة الصحيحة الآن. */
 export function valueOf(g: Game): number {
   const points = questionOf(g)?.points ?? STEAL
-  if (kindOf(g) === 'rush') return points * (g.results.length - g.results.lastIndexOf(false))
+  if (kindOf(g) === 'rush') {
+    // السلسلة: الإجابات الصحيحة المتصلة قبل السؤال الحالي مباشرة
+    let streak = 0
+    while (g.results[g.step - 1 - streak]) streak++
+    return points * (streak + 1)
+  }
   return g.tries > 0 ? STEAL : points
 }
 
@@ -160,8 +168,9 @@ export function judge(g: Game, ok: boolean): Game {
     return ok ? g : { ...effect(g, g.active, 'bad'), active: other(g.active) }
 
   if (kind === 'rush') {
-    const results = [...g.results, ok]
-    const closed = results.length === questionOf(g)!.chain!.length
+    // الحكم يخص السؤال الحالي وحده، والانتقال بيد المقدّم فلا تصيب ضغطة مكررة السؤال التالي
+    const results = questionOf(g)!.chain!.map((_, i) => (i === g.step ? ok : g.results[i] ?? null))
+    const closed = !results.includes(null)
     const s = ok ? award(g, g.active, valueOf(g)) : effect(g, g.active, 'bad')
     return { ...s, results, closed, running: g.running && !closed }
   }
@@ -201,11 +210,18 @@ export const buzz = (g: Game, team: Team): Game =>
 
 export function reveal(g: Game): Game {
   if (!isLive(g)) return g
+  if (kindOf(g) === 'rush') return rushStarted(g) && !g.seen.includes(g.step) ? { ...g, seen: [...g.seen, g.step] } : g
   // تُحتسب النقاط مع كشف الإجابة: للأقرب في «من الأقرب»، ولكل فريق أصاب في «رتّبها»
   const order = kindOf(g) === 'order'
   const winners = g.closed || g.revealed ? [] : order ? orderWinners(g) : nearest(g)
   const s = winners.reduce((x, t) => award(x, t, questionOf(g)!.points), g)
   return { ...s, card: revealedCard(g), revealed: true, running: false, closed: g.closed || winners.length > 0 || (order && anySent(g)) }
+}
+
+/** التنقل بين أسئلة الدقيقة الذهبية. */
+export function goStep(g: Game, delta: number): Game {
+  const step = g.step + delta
+  return isLive(g) && questionOf(g)?.chain?.[step] ? { ...g, step } : g
 }
 
 /** عرض نص السؤال، أو العودة إلى ما كان قبله (اللافتة أو الإجابة). */
@@ -217,7 +233,7 @@ export const toggleTimer = (g: Game): Game =>
 
 /* ---------- أوامر المقدّم ---------- */
 export type Command =
-  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'optionNext' | 'optionsAll' | 'optionsHide' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
+  | { type: 'next' | 'prev' | 'question' | 'reveal' | 'turn' | 'timer' | 'timerReset' | 'buzzReset' | 'buzzQr' | 'guessQr' | 'showGuesses' | 'stepNext' | 'stepPrev' | 'optionNext' | 'optionsAll' | 'optionsHide' | 'opened' | 'hide' | 'crown' | 'home' | 'undo' }
   | { type: 'round' | 'open' | 'pick' | 'option' | 'match'; i: number }
   | { type: 'judge'; ok: boolean }
   | { type: 'award' | 'adjust'; team: Team; points: number }
@@ -225,7 +241,7 @@ export type Command =
   | { type: 'guess'; team: Team; value: string; player?: boolean }
 
 /** أوامر العرض والمؤقت لا تدخل في سجل التراجع. */
-export const UNTRACKED: Command['type'][] = ['timer', 'timerReset', 'buzzQr', 'guessQr', 'guess', 'opened', 'hide']
+export const UNTRACKED: Command['type'][] = ['timer', 'timerReset', 'buzzQr', 'guessQr', 'guess', 'opened', 'hide', 'stepNext', 'stepPrev']
 
 export function apply(g: Game, c: Command): Game {
   switch (c.type) {
@@ -253,6 +269,8 @@ export function apply(g: Game, c: Command): Game {
     case 'open': return open(g, c.i)
     case 'pick': return pick(g, c.i)
     case 'option': return questionOf(g)?.options?.[c.i] === undefined || g.seen.includes(c.i) ? g : showOptions(g, [...g.seen, c.i])
+    case 'stepNext': return goStep(g, 1)
+    case 'stepPrev': return goStep(g, -1)
     case 'optionNext': return kindOf(g) === 'order' && !allSeen(g) ? showOptions(g, [...g.seen, g.seen.length]) : g
     case 'optionsAll': return showOptions(g, (questionOf(g)?.options ?? questionOf(g)?.items)?.map((_, i) => i) ?? [])
     case 'optionsHide': return showOptions(g, [])
