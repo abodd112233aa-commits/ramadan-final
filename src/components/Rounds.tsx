@@ -313,7 +313,7 @@ function Order({ g, act, q }: RoundProps) {
   const panel = 'glass flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 rounded-3xl border-2 border-gold/50 p-4'
 
   // ثلاثة أعمدة: ترتيب الأهلي يميناً، والصحيح وسطاً، وترتيب النصر يساراً
-  if (g.revealed && anySent(g)) {
+  if (g.revealed && (g.shown || anySent(g))) {
     const column = (order: number[] | null, team?: Team) => (
       <div className={panel} style={team && { borderColor: TEAMS[team].color }}>
         <h4 className="shrink-0 text-center text-2xl font-bold text-gold-light" style={team && { color: TEAMS[team].color }}>

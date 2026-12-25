@@ -122,7 +122,7 @@ export default function App() {
         />
       )}
 
-      {g.buzzQr && <TeamCodes info={info} page="buzz" onClose={() => run({ type: 'buzzQr' })} />}
+      {g.buzzQr && <TeamCodes info={info} page={kindOf(g) === 'order' ? 'order' : 'buzz'} onClose={() => run({ type: 'buzzQr' })} />}
       {g.guessQr && <TeamCodes info={info} page={kindOf(g) === 'order' ? 'order' : 'closest'} onClose={() => run({ type: 'guessQr' })} />}
       {g.hidden && (
         <div className="stage absolute inset-0 z-60 grid place-items-center">

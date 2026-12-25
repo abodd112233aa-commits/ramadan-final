@@ -236,7 +236,7 @@ export function apply(g: Game, c: Command): Game {
     case 'guessQr': return { ...g, guessQr: !g.guessQr, buzzQr: false, running: false }
     case 'guess': return guess(g, c.team, c.value, c.player)
     case 'showGuesses':
-      if (kindOf(g) === 'order') return canGuess(g) && anySent(g) ? reveal(g) : g
+      if (kindOf(g) === 'order') return canGuess(g) ? { ...reveal(g), shown: true } : g
       return canGuess(g) && nearest(g).length ? { ...g, shown: true, running: false } : g
     case 'hide': return { ...g, hidden: !g.hidden, running: false }
     case 'crown': return g.screen === 'menu' ? g : { ...g, screen: 'victory', running: false, intro: false }

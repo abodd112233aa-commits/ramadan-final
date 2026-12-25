@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Check, Eye, EyeOff, ListOrdered, MessageSquareText, Minus, Pause, Play, Plus, QrCode, RotateCcw, Trophy, Undo2, X } from 'lucide-react'
 import { BOARD_POINTS, MATCHES, ROUNDS, TEAMS, other, type Question, type Team } from '../data'
-import { STEAL, anySent, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
-import { localHostKey, post, useFeed, type PlayerState, type HostState } from '../remote'
+import { STEAL, answersOnBoard, canBuzz, canGuess, canJudge, canPrev, isLive, kindOf, questionNo, questionOf, questionsOf, nearest, toDigits, valueOf, type Command } from '../game'
+import { localHostKey, post, useFeed, type PlayerState, type HostState, type Status } from '../remote'
 
 const URL_KEY = new URLSearchParams(location.search).get('key')
 const PAIR: Team[] = ['ahli', 'nassr']
@@ -219,13 +219,13 @@ export default function Host() {
             ))}
             {links && PAIR.map((t) => <a key={t} href={links.order[t]} target="_blank" rel="noreferrer" className={`${plain} text-sm`}>رابط ترتيب {TEAMS[t].name}</a>)}
           </div>
-          <button disabled={!canGuess(g) || !anySent(g)} onClick={run({ type: 'showGuesses' })} className={`${btn} gold-fill min-h-14 border-transparent text-lg`}><Eye /> عرض إجابات الفرق والترتيب الصحيح</button>
+          <button disabled={!canGuess(g)} onClick={run({ type: 'showGuesses' })} className={`${btn} gold-fill min-h-14 border-transparent text-lg`}><Eye /> عرض الإجابات</button>
           <button onClick={run({ type: 'guessQr' })} className={g.guessQr ? red : gold}><QrCode /> {g.guessQr ? 'إيقاف باركود الترتيب' : 'تشغيل باركود الترتيب على الشاشة'}</button>
         </Panel>
       )}
 
       {/* جرس اللاعبين */}
-      {kind !== 'closest' && <Panel title="جرس اللاعبين" side={
+      {kind !== 'closest' && kind !== 'order' && <Panel title="جرس اللاعبين" side={
         <span className="text-sm font-bold" style={{ color: g.buzzed ? TEAMS[g.buzzed].color : undefined }}>
           {g.buzzed ? `${TEAMS[g.buzzed].name} ضغط أولاً` : canBuzz(g) ? 'مفتوح، بانتظار الضغط' : kind === 'buzzer' && playing ? 'مغلق' : 'يعمل في جولة الجرس'}
         </span>}>
@@ -321,6 +321,7 @@ export function BuzzPage() {
   const { data, status, setStatus } = useFeed<PlayerState>(URL_KEY ?? '')
   if (status === 'denied') return <Notice>انتهت صلاحية الرابط. امسح باركود الجرس من جديد.</Notice>
   if (!data) return <Notice>جارٍ الاتصال بشاشة العرض...</Notice>
+  if (data.guess.kind === 'order') return <OrderScreen data={data} status={status} setStatus={setStatus} />
 
   const team = TEAMS[data.team]
   const press = () => {
@@ -348,6 +349,7 @@ export function ClosestPage() {
   const { data, status, setStatus } = useFeed<PlayerState>(URL_KEY ?? '')
   if (status === 'denied') return <Notice>انتهت صلاحية الرابط. امسح باركود «من الأقرب» من جديد.</Notice>
   if (!data) return <Notice>جارٍ الاتصال بشاشة العرض...</Notice>
+  if (data.guess.kind === 'order') return <OrderScreen data={data} status={status} setStatus={setStatus} />
 
   const team = TEAMS[data.team]
   const { id, question, sent, kind } = data.guess
@@ -386,7 +388,11 @@ export function OrderPage() {
   const { data, status, setStatus } = useFeed<PlayerState>(URL_KEY ?? '')
   if (status === 'denied') return <Notice>انتهت صلاحية الرابط. امسح باركود «رتّبها» من جديد.</Notice>
   if (!data) return <Notice>جارٍ الاتصال بشاشة العرض...</Notice>
+  return <OrderScreen data={data} status={status} setStatus={setStatus} />
+}
 
+/** تظهر أيضاً لمن مسح باركود الجرس أو التقدير سابقاً، ما دامت جولة «رتّبها» جارية. */
+function OrderScreen({ data, status, setStatus }: { data: PlayerState; status: Status; setStatus: (s: Status) => void }) {
   const team = TEAMS[data.team]
   const { id, question, items, sent, kind, open } = data.guess
   const send = (value: string) =>
